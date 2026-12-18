@@ -55,4 +55,47 @@ const createEnquiry = async (req, res) => {
   }
 };
 
-module.exports = { createEnquiry };
+
+const updateEnquiryStatus = async (req, res) => {
+  try {
+    const { status } = req.body;
+
+    const allowedStatuses = ["New", "Contacted", "Quoted", "Closed"];
+
+    if (!allowedStatuses.includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid enquiry status.",
+      });
+    }
+
+    const enquiry = await Enquiry.findByIdAndUpdate(
+      req.params.id,
+      { status },
+      { new: true, runValidators: true }
+    );
+
+    if (!enquiry) {
+      return res.status(404).json({
+        success: false,
+        message: "Enquiry not found.",
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Enquiry status updated successfully.",
+      enquiry,
+    });
+  } catch (error) {
+    console.error("Status update error:", error.message);
+
+    res.status(500).json({
+      success: false,
+      message: "Unable to update enquiry status.",
+    });
+  }
+};
+
+
+module.exports = { createEnquiry, updateEnquiryStatus };

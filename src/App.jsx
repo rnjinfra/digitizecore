@@ -1,14 +1,20 @@
 
-import Navbar from './components/Navbar'
-import Hero from './components/Hero'
-import Services from './components/Services'
-import WhyChooseUs from './components/WhyChooseUs'
-import Solutions from './components/Solutions'
-import WorkProcess from './components/WorkProcess'
-import Contact from './components/Contact'
-import Footer from './components/Footer'
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 
-function App() {
+import Navbar from "./components/Navbar";
+import Hero from "./components/Hero";
+import Services from "./components/Services";
+import WhyChooseUs from "./components/WhyChooseUs";
+import Solutions from "./components/Solutions";
+import WorkProcess from "./components/WorkProcess";
+import Contact from "./components/Contact";
+import Footer from "./components/Footer";
+
+import AdminLogin from "./admin/pages/AdminLogin";
+import AdminDashboard from "./admin/pages/AdminDashboard";
+import Enquiries from "./admin/pages/Enquiries";
+
+function Home() {
   return (
     <>
       <Navbar />
@@ -20,7 +26,43 @@ function App() {
       <Contact />
       <Footer />
     </>
-  )
+  );
 }
 
-export default App
+function ProtectedRoute({ children }) {
+  const token = sessionStorage.getItem("adminToken");
+
+  return token ? children : <Navigate to="/admin" replace />;
+}
+
+function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<Home />} />
+
+        <Route path="/admin" element={<AdminLogin />} />
+
+        <Route
+          path="/admin/dashboard"
+          element={
+            <ProtectedRoute>
+              <AdminDashboard />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/admin/enquiries"
+          element={
+            <ProtectedRoute>
+              <Enquiries />
+            </ProtectedRoute>
+          }
+        />
+      </Routes>
+    </BrowserRouter>
+  );
+}
+
+export default App;
