@@ -29,15 +29,32 @@ const createEnquiry = async (req, res) => {
       });
     }
 
-    // Save enquiry
-    const enquiry = await Enquiry.create({
-      name,
-      mobileNumber,
-      email,
-      company,
-      service,
-      message,
-    });
+       // Forward enquiry to n8n (if configured)
+    if (process.env.N8N_WEBHOOK_URL) {
+      try {
+        const n8nResponse = await fetch(process.env.N8N_WEBHOOK_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            name,
+            mobileNumber,
+            email,
+            company,
+            service,
+            message,
+            enquiryId: enquiry._id,
+          }),
+        });
+
+        if (!n8nResponse.ok) {
+          console.error("n8n returned status:", n8nResponse.status);
+        }
+      } catch (error) {
+        console.error("n8n forwarding failed:", error.message);
+      }
+    }
 
     return res.status(201).json({
       success: true,
