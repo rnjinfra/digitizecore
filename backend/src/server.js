@@ -1,3 +1,4 @@
+
 const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
@@ -5,6 +6,7 @@ require("dotenv").config();
 const connectDB = require("./config/db");
 const enquiryRoutes = require("./routes/enquiryRoutes");
 const adminRoutes = require("./routes/adminRoutes");
+const recoverPendingEnquiries = require("./services/enquiryRecovery");
 
 const app = express();
 
@@ -16,7 +18,9 @@ app.use(
     ],
   })
 );
+
 app.use(express.json());
+
 app.use("/api/enquiries", enquiryRoutes);
 app.use("/api/admin", adminRoutes);
 
@@ -38,6 +42,13 @@ const startServer = async () => {
 
   app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
+
+    // Check pending enquiries every 5 minutes
+    setInterval(() => {
+      recoverPendingEnquiries();
+    }, 5 * 60 * 1000);
+
+    console.log("Enquiry recovery scheduler started.");
   });
 };
 

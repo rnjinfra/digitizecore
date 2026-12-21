@@ -1,3 +1,4 @@
+
 const mongoose = require("mongoose");
 
 const enquirySchema = new mongoose.Schema(
@@ -43,10 +44,29 @@ const enquirySchema = new mongoose.Schema(
       enum: ["New", "Contacted", "Quoted", "Closed"],
       default: "New",
     },
+
+    // n8n automation tracking
+    n8nStatus: {
+      type: String,
+      enum: ["Pending", "Sent", "Failed"],
+      default: "Pending",
+    },
+
+    n8nAttempts: {
+      type: Number,
+      default: 0,
+    },
+
+    n8nLastAttempt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,
   }
 );
+
+enquirySchema.index({ n8nStatus: 1, createdAt: 1 });
 
 module.exports = mongoose.model("Enquiry", enquirySchema);

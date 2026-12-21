@@ -1,6 +1,63 @@
 
 const Enquiry = require("../models/Enquiry");
 
+// Forward one enquiry to n8n
+const forwardToN8n = async (enquiry) => {
+  if (!process.env.N8N_WEBHOOK_URL) {
+    return false;
+  }
+
+  await Enquiry.findByIdAndUpdate(enquiry._id, {
+    $inc: { n8nAttempts: 1 },
+    n8nLastAttempt: new Date(),
+  });
+
+  try {
+    const n8nResponse = await fetch(
+      process.env.N8N_WEBHOOK_URL,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          name: enquiry.name,
+          mobileNumber: enquiry.mobileNumber,
+          email: enquiry.email,
+          company: enquiry.company,
+          service: enquiry.service,
+          message: enquiry.message,
+          enquiryId: enquiry._id.toString(),
+        }),
+        signal: AbortSignal.timeout(10000),
+      }
+    );
+
+    if (!n8nResponse.ok) {
+      throw new Error(`n8n returned status ${n8nResponse.status}`);
+    }
+
+    await Enquiry.findByIdAndUpdate(enquiry._id, {
+      n8nStatus: "Sent",
+    });
+
+    console.log("Enquiry forwarded to n8n:", enquiry._id);
+
+    return true;
+
+  } catch (error) {
+    await Enquiry.findByIdAndUpdate(enquiry._id, {
+      n8nStatus: "Pending",
+    });
+
+    console.error("n8n forwarding failed:", error.message);
+
+    return false;
+  }
+};
+
+
+// Create new enquiry
 const createEnquiry = async (req, res) => {
   try {
     const {
@@ -12,7 +69,6 @@ const createEnquiry = async (req, res) => {
       message,
     } = req.body;
 
-    // Check required fields
     if (!name || !mobileNumber || !email || !service || !message) {
       return res.status(400).json({
         success: false,
@@ -20,7 +76,6 @@ const createEnquiry = async (req, res) => {
       });
     }
 
-    // Validate Indian mobile number
     const mobileRegex = /^[6-9]\d{9}$/;
 
     if (!mobileRegex.test(mobileNumber)) {
@@ -40,40 +95,9 @@ const createEnquiry = async (req, res) => {
       message,
     });
 
-    // Forward enquiry to n8n (if configured)
+    // Forward to n8n
     if (process.env.N8N_WEBHOOK_URL) {
-      try {
-        const n8nResponse = await fetch(
-          process.env.N8N_WEBHOOK_URL,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              name,
-              mobileNumber,
-              email,
-              company,
-              service,
-              message,
-              enquiryId: enquiry._id,
-            }),
-          }
-        );
-
-        if (!n8nResponse.ok) {
-          console.error(
-            "n8n returned status:",
-            n8nResponse.status
-          );
-        }
-      } catch (error) {
-        console.error(
-          "n8n forwarding failed:",
-          error.message
-        );
-      }
+      await forwardToN8n(enquiry);
     }
 
     return res.status(201).json({
@@ -93,6 +117,7 @@ const createEnquiry = async (req, res) => {
 };
 
 
+// Update admin enquiry status
 const updateEnquiryStatus = async (req, res) => {
   try {
     const { status } = req.body;
@@ -139,4 +164,5 @@ const updateEnquiryStatus = async (req, res) => {
 module.exports = {
   createEnquiry,
   updateEnquiryStatus,
+  forwardToN8n,
 };
