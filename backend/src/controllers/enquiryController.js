@@ -1,3 +1,4 @@
+
 const Enquiry = require("../models/Enquiry");
 
 const createEnquiry = async (req, res) => {
@@ -29,30 +30,49 @@ const createEnquiry = async (req, res) => {
       });
     }
 
-       // Forward enquiry to n8n (if configured)
+    // Save enquiry to MongoDB first
+    const enquiry = await Enquiry.create({
+      name,
+      mobileNumber,
+      email,
+      company,
+      service,
+      message,
+    });
+
+    // Forward enquiry to n8n (if configured)
     if (process.env.N8N_WEBHOOK_URL) {
       try {
-        const n8nResponse = await fetch(process.env.N8N_WEBHOOK_URL, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            name,
-            mobileNumber,
-            email,
-            company,
-            service,
-            message,
-            enquiryId: enquiry._id,
-          }),
-        });
+        const n8nResponse = await fetch(
+          process.env.N8N_WEBHOOK_URL,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              name,
+              mobileNumber,
+              email,
+              company,
+              service,
+              message,
+              enquiryId: enquiry._id,
+            }),
+          }
+        );
 
         if (!n8nResponse.ok) {
-          console.error("n8n returned status:", n8nResponse.status);
+          console.error(
+            "n8n returned status:",
+            n8nResponse.status
+          );
         }
       } catch (error) {
-        console.error("n8n forwarding failed:", error.message);
+        console.error(
+          "n8n forwarding failed:",
+          error.message
+        );
       }
     }
 
@@ -104,6 +124,7 @@ const updateEnquiryStatus = async (req, res) => {
       message: "Enquiry status updated successfully.",
       enquiry,
     });
+
   } catch (error) {
     console.error("Status update error:", error.message);
 
@@ -115,4 +136,7 @@ const updateEnquiryStatus = async (req, res) => {
 };
 
 
-module.exports = { createEnquiry, updateEnquiryStatus };
+module.exports = {
+  createEnquiry,
+  updateEnquiryStatus,
+};
