@@ -1,7 +1,6 @@
 
 import { useState } from "react";
 import {
-  LockKeyhole,
   User,
   Eye,
   EyeOff,
@@ -59,20 +58,18 @@ export default function AdminLogin() {
     <div className="min-h-screen bg-[#f5f5f4] flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-gray-100 p-8">
 
-        {/* Header */}
-        <div className="text-center mb-8">
-          <div className="w-16 h-16 bg-[#292522] text-white rounded-2xl flex items-center justify-center mx-auto mb-5 shadow-md">
-            <LockKeyhole size={28} />
-          </div>
+       {/* Header */}
+<div className="text-center mb-8">
+  <img
+    src="/digitizecore-admin-logo.png"
+    alt="DigitizeCore Admin"
+    className="h-24 w-auto max-w-full object-contain mx-auto mb-5"
+  />
 
-          <h1 className="text-3xl font-bold text-[#292522]">
-            DigitizeCore
-          </h1>
-
-          <p className="text-gray-500 mt-2 text-sm">
-            Admin Portal
-          </p>
-        </div>
+  <p className="text-gray-500 text-sm">
+    Secure Admin Portal
+  </p>
+</div>
 
         {/* Login Form */}
         <form onSubmit={handleSubmit} className="space-y-6">

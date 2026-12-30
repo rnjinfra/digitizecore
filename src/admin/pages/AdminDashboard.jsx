@@ -209,16 +209,21 @@ const deleteEnquiry = async (id) => {
       : "-translate-x-full lg:translate-x-0"
   }`}
 >
-        <div className="p-6 border-b border-white/10 flex justify-between items-center">
-          <h1 className="text-xl font-bold">DigitizeCore</h1>
+        <div className="p-5 border-b border-white/10 flex justify-between items-center gap-2">
+ <img
+  src="/digitizecore-og.png"
+  alt="DigitizeCore"
+  className="h-12 w-auto max-w-[175px] object-contain"
+/>
 
-          <button
-            onClick={() => setSidebarOpen(false)}
-            className="lg:hidden"
-          >
-            <X size={22} />
-          </button>
-        </div>
+  <button
+    onClick={() => setSidebarOpen(false)}
+    className="lg:hidden shrink-0"
+    aria-label="Close navigation"
+  >
+    <X size={22} />
+  </button>
+</div>
 
         <nav className="flex-1 p-4 space-y-2">
 
