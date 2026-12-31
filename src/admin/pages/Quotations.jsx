@@ -385,6 +385,7 @@ const generateQuotationPDF = async (quotation) => {
 
   const orange = [185, 71, 37];
   const dark = [41, 37, 34];
+  const headerBackground = [8, 13, 24];
   const muted = [105, 105, 105];
   const light = [248, 246, 244];
   const border = [232, 228, 224];
@@ -396,7 +397,7 @@ const generateQuotationPDF = async (quotation) => {
   doc.setFont("Inter", "normal");
 
   // Brand header
-  doc.setFillColor(...dark);
+  doc.setFillColor(...headerBackground);
   doc.rect(0, 0, pageWidth, 43, "F");
 
   doc.setFillColor(...orange);
