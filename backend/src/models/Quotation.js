@@ -3,10 +3,11 @@ const mongoose = require("mongoose");
 const quotationItemSchema = new mongoose.Schema(
   {
     description: {
-      type: String,
-      required: true,
-      trim: true,
-    },
+  type: String,
+  required: true,
+  trim: true,
+  maxlength: 300,
+},
     quantity: {
       type: Number,
       required: true,
@@ -36,23 +37,27 @@ const quotationSchema = new mongoose.Schema(
     },
 
     clientName: {
-      type: String,
-      required: true,
-      trim: true,
-    },
+  type: String,
+  required: true,
+  trim: true,
+  maxlength: 100,
+},
 
-    companyName: {
-      type: String,
-      trim: true,
-      default: "",
-    },
+   companyName: {
+  type: String,
+  trim: true,
+  default: "",
+  maxlength: 150,
+},
 
     email: {
-      type: String,
-      required: true,
-      trim: true,
-      lowercase: true,
-    },
+  type: String,
+  required: true,
+  trim: true,
+  lowercase: true,
+  maxlength: 254,
+  match: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+},
 
     mobileNumber: {
       type: String,
@@ -62,22 +67,25 @@ const quotationSchema = new mongoose.Schema(
     },
 
     clientAddress: {
-      type: String,
-      trim: true,
-      default: "",
-    },
+  type: String,
+  trim: true,
+  default: "",
+  maxlength: 500,
+},
 
     projectTitle: {
-      type: String,
-      required: true,
-      trim: true,
-    },
+  type: String,
+  required: true,
+  trim: true,
+  maxlength: 150,
+},
 
-    projectDescription: {
-      type: String,
-      trim: true,
-      default: "",
-    },
+   projectDescription: {
+  type: String,
+  trim: true,
+  default: "",
+  maxlength: 2000,
+},
 
     items: {
       type: [quotationItemSchema],
@@ -147,15 +155,48 @@ const quotationSchema = new mongoose.Schema(
     },
 
     notes: {
-      type: String,
-      trim: true,
-      default: "",
-    },
+  type: String,
+  trim: true,
+  default: "",
+  maxlength: 2000,
+},
 
     status: {
       type: String,
       enum: ["Draft", "Sent", "Accepted", "Rejected", "Expired"],
       default: "Draft",
+    },
+
+        emailDelivery: {
+      status: {
+        type: String,
+        enum: ["Not Sent", "Sent", "Failed"],
+        default: "Not Sent",
+      },
+      sentAt: {
+        type: Date,
+        default: null,
+      },
+      error: {
+        type: String,
+        default: "",
+      },
+    },
+
+    whatsappDelivery: {
+      status: {
+        type: String,
+        enum: ["Not Sent", "Sent", "Failed"],
+        default: "Not Sent",
+      },
+      sentAt: {
+        type: Date,
+        default: null,
+      },
+      error: {
+        type: String,
+        default: "",
+      },
     },
   },
   {

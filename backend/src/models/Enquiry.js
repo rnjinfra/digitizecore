@@ -4,10 +4,11 @@ const mongoose = require("mongoose");
 const enquirySchema = new mongoose.Schema(
   {
     name: {
-      type: String,
-      required: true,
-      trim: true,
-    },
+  type: String,
+  required: true,
+  trim: true,
+  maxlength: 100,
+},
 
     mobileNumber: {
       type: String,
@@ -17,27 +18,33 @@ const enquirySchema = new mongoose.Schema(
     },
 
     email: {
-      type: String,
-      required: true,
-      trim: true,
-      lowercase: true,
-    },
+  type: String,
+  required: true,
+  trim: true,
+  lowercase: true,
+  maxlength: 254,
+  match: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+},
 
     company: {
-      type: String,
-      trim: true,
-    },
+  type: String,
+  trim: true,
+  maxlength: 150,
+},
 
     service: {
-      type: String,
-      required: true,
-    },
+  type: String,
+  required: true,
+  trim: true,
+  maxlength: 100,
+},
 
-    message: {
-      type: String,
-      required: true,
-      trim: true,
-    },
+   message: {
+  type: String,
+  required: true,
+  trim: true,
+  maxlength: 2000,
+},
 
     status: {
       type: String,

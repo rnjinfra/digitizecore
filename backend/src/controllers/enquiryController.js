@@ -57,6 +57,7 @@ const forwardToN8n = async (enquiry) => {
 };
 
 
+
 // Create new enquiry
 const createEnquiry = async (req, res) => {
   try {
@@ -69,16 +70,71 @@ const createEnquiry = async (req, res) => {
       message,
     } = req.body;
 
-    if (!name || !mobileNumber || !email || !service || !message) {
+    // Validate input types
+    if (
+      typeof name !== "string" ||
+      typeof mobileNumber !== "string" ||
+      typeof email !== "string" ||
+      typeof service !== "string" ||
+      typeof message !== "string" ||
+      (company !== undefined && typeof company !== "string")
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid enquiry data.",
+      });
+    }
+
+    // Clean input values
+    const cleanName = name.trim();
+    const cleanMobile = mobileNumber.trim();
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanCompany = company?.trim() || "";
+    const cleanService = service.trim();
+    const cleanMessage = message.trim();
+
+    // Check required fields
+    if (
+      !cleanName ||
+      !cleanMobile ||
+      !cleanEmail ||
+      !cleanService ||
+      !cleanMessage
+    ) {
       return res.status(400).json({
         success: false,
         message: "Please fill in all required fields.",
       });
     }
 
+    // Check maximum lengths
+    if (
+      cleanName.length > 100 ||
+      cleanEmail.length > 254 ||
+      cleanCompany.length > 150 ||
+      cleanService.length > 100 ||
+      cleanMessage.length > 2000
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "One or more fields exceed the allowed length.",
+      });
+    }
+
+    // Validate email
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailRegex.test(cleanEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter a valid email address.",
+      });
+    }
+
+    // Validate Indian mobile number
     const mobileRegex = /^[6-9]\d{9}$/;
 
-    if (!mobileRegex.test(mobileNumber)) {
+    if (!mobileRegex.test(cleanMobile)) {
       return res.status(400).json({
         success: false,
         message: "Please enter a valid 10-digit Indian mobile number.",
@@ -87,12 +143,12 @@ const createEnquiry = async (req, res) => {
 
     // Save enquiry to MongoDB first
     const enquiry = await Enquiry.create({
-      name,
-      mobileNumber,
-      email,
-      company,
-      service,
-      message,
+      name: cleanName,
+      mobileNumber: cleanMobile,
+      email: cleanEmail,
+      company: cleanCompany,
+      service: cleanService,
+      message: cleanMessage,
     });
 
     // Forward to n8n
@@ -115,6 +171,7 @@ const createEnquiry = async (req, res) => {
     });
   }
 };
+
 
 
 // Update admin enquiry status

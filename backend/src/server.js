@@ -1,6 +1,8 @@
 const express = require("express");
 const cors = require("cors");
+const helmet = require("helmet");
 require("dotenv").config();
+
 
 const connectDB = require("./config/db");
 const enquiryRoutes = require("./routes/enquiryRoutes");
@@ -11,6 +13,10 @@ const recoverPendingEnquiries = require("./services/enquiryRecovery");
 
 const app = express();
 
+app.use(helmet());
+
+app.set("trust proxy", 1);
+
 app.use(
   cors({
     origin: [
@@ -20,7 +26,7 @@ app.use(
   })
 );
 
-app.use(express.json());
+app.use(express.json({ limit: "1mb" }));
 
 app.use("/api/enquiries", enquiryRoutes);
 app.use("/api/admin", adminRoutes);

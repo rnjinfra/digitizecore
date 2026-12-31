@@ -5,6 +5,7 @@ import {
   Plus,
   FileText,
   Download,
+  Mail,
   Trash2,
   Eye,
   Pencil,
@@ -57,6 +58,7 @@ function Quotations() {
   const [quotations, setQuotations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [sendingEmail, setSendingEmail] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
@@ -329,206 +331,521 @@ const handleUpdateQuotation = async (event) => {
     }
   };
 
-  const downloadPDF = (quotation) => {
-    const doc = new jsPDF();
-
-    const orange = [185, 71, 37];
-    const dark = [35, 39, 47];
-    const muted = [105, 112, 125];
-
-    doc.setFillColor(...dark);
-    doc.rect(0, 0, 210, 43, "F");
-
-    doc.setTextColor(255, 255, 255);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(23);
-    doc.text("DigitizeCore", 15, 19);
-
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(9);
-    doc.text("DIGITAL TRANSFORMATION AGENCY", 15, 27);
-
-    doc.setFontSize(10);
-    doc.text("Websites | Dashboards | Automation | CRM", 15, 34);
-
-    doc.setTextColor(...dark);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(19);
-    doc.text("QUOTATION", 15, 57);
-
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(10);
-    doc.text(`Quotation No: ${quotation.quotationNumber}`, 15, 67);
-    doc.text(`Date: ${formatDate(quotation.createdAt)}`, 15, 73);
-    doc.text(`Valid Until: ${formatDate(quotation.validUntil)}`, 15, 79);
-
-    doc.setFont("helvetica", "bold");
-    doc.text("BILL TO", 15, 94);
-
-    doc.setFont("helvetica", "normal");
-    doc.text(quotation.clientName || "", 15, 101);
-    doc.text(quotation.companyName || "", 15, 107);
-    doc.text(quotation.email || "", 15, 113);
-    doc.text(quotation.mobileNumber || "", 15, 119);
-
-    if (quotation.clientAddress) {
-      const addressLines = doc.splitTextToSize(
-        quotation.clientAddress,
-        85
-      );
-      doc.text(addressLines, 15, 125);
-    }
-
-    doc.setFont("helvetica", "bold");
-    doc.text("PROJECT DETAILS", 115, 94);
-
-    doc.setFont("helvetica", "normal");
-    const projectLines = doc.splitTextToSize(
-      quotation.projectTitle || "",
-      80
-    );
-    doc.text(projectLines, 115, 101);
-
-    if (quotation.projectDescription) {
-      const descriptionLines = doc.splitTextToSize(
-        quotation.projectDescription,
-        80
-      );
-      doc.text(descriptionLines, 115, 112);
-    }
-
-    const tableRows = quotation.items.map((item) => [
-      item.description,
-      String(item.quantity),
-      currency(item.unitPrice),
-      currency(item.amount),
+  const loadQuotationPDFFonts = async (doc) => {
+  const [regularResponse, boldResponse, logoResponse] =
+    await Promise.all([
+      fetch("/fonts/Inter-Regular.ttf"),
+      fetch("/fonts/Inter-Bold.ttf"),
+      fetch("/digitizecore-og.png"),
     ]);
 
-    autoTable(doc, {
-      startY: 140,
-      head: [["Description", "Qty", "Unit Price", "Amount"]],
-      body: tableRows,
-      theme: "grid",
-      headStyles: {
-        fillColor: orange,
-        textColor: 255,
-      },
-      styles: {
-        fontSize: 9,
-        cellPadding: 4,
-      },
-      columnStyles: {
-        1: { halign: "center" },
-        2: { halign: "right" },
-        3: { halign: "right" },
-      },
+  if (!regularResponse.ok || !boldResponse.ok || !logoResponse.ok) {
+    throw new Error("Unable to load quotation PDF assets.");
+  }
+
+  const toBase64 = async (response) => {
+    const buffer = await response.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    let binary = "";
+
+    for (let i = 0; i < bytes.length; i += 8192) {
+      binary += String.fromCharCode(
+        ...bytes.subarray(i, i + 8192)
+      );
+    }
+
+    return btoa(binary);
+  };
+
+  const [regularFont, boldFont, logoBlob] = await Promise.all([
+    toBase64(regularResponse),
+    toBase64(boldResponse),
+    logoResponse.blob(),
+  ]);
+
+  doc.addFileToVFS("Inter-Regular.ttf", regularFont);
+  doc.addFont("Inter-Regular.ttf", "Inter", "normal");
+
+  doc.addFileToVFS("Inter-Bold.ttf", boldFont);
+  doc.addFont("Inter-Bold.ttf", "Inter", "bold");
+
+  const logoData = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(logoBlob);
+  });
+
+  return logoData;
+};
+
+const generateQuotationPDF = async (quotation) => {
+  const doc = new jsPDF();
+  const logoData = await loadQuotationPDFFonts(doc);
+
+  const orange = [185, 71, 37];
+  const dark = [41, 37, 34];
+  const muted = [105, 105, 105];
+  const light = [248, 246, 244];
+  const border = [232, 228, 224];
+
+  const pageWidth = 210;
+  const margin = 15;
+  const contentWidth = 180;
+
+  doc.setFont("Inter", "normal");
+
+  // Brand header
+  doc.setFillColor(...dark);
+  doc.rect(0, 0, pageWidth, 43, "F");
+
+  doc.setFillColor(...orange);
+  doc.rect(0, 43, pageWidth, 1.5, "F");
+
+  const logoProperties = doc.getImageProperties(logoData);
+const logoRatio = logoProperties.width / logoProperties.height;
+
+let logoWidth = 42;
+let logoHeight = logoWidth / logoRatio;
+
+if (logoHeight > 21) {
+  logoHeight = 21;
+  logoWidth = logoHeight * logoRatio;
+}
+
+doc.addImage(
+  logoData,
+  "PNG",
+  margin,
+  8 + (21 - logoHeight) / 2,
+  logoWidth,
+  logoHeight
+);
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFont("Inter", "bold");
+  doc.setFontSize(9);
+  doc.text("DIGITAL TRANSFORMATION AGENCY", margin, 34);
+
+  doc.setFontSize(20);
+  doc.text("QUOTATION", 195, 17, { align: "right" });
+
+  doc.setFont("Inter", "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(225, 220, 216);
+  doc.text("A proposal for your business", 195, 24, {
+    align: "right",
+  });
+
+  // Quotation information
+  doc.setTextColor(...dark);
+  doc.setFont("Inter", "bold");
+  doc.setFontSize(16);
+  doc.text("Quotation Details", margin, 59);
+
+  doc.setDrawColor(...border);
+  doc.setLineWidth(0.3);
+  doc.line(margin, 64, 195, 64);
+
+  const metaY = 73;
+
+  const meta = [
+    ["QUOTATION NUMBER", quotation.quotationNumber],
+    ["ISSUE DATE", formatDate(quotation.createdAt)],
+    ["VALID UNTIL", formatDate(quotation.validUntil)],
+  ];
+
+  meta.forEach((item, index) => {
+    const x = margin + index * 61;
+
+    doc.setFont("Inter", "bold");
+    doc.setFontSize(7);
+    doc.setTextColor(...muted);
+    doc.text(item[0], x, metaY);
+
+    doc.setFont("Inter", "bold");
+    doc.setFontSize(9);
+    doc.setTextColor(...dark);
+    doc.text(String(item[1] || "-"), x, metaY + 7);
+  });
+
+  // Client and project information cards
+  const cardY = 91;
+  const cardHeight = 55;
+  const cardWidth = 87;
+
+  doc.setFillColor(...light);
+  doc.roundedRect(margin, cardY, cardWidth, cardHeight, 2, 2, "F");
+  doc.roundedRect(108, cardY, cardWidth, cardHeight, 2, 2, "F");
+
+  doc.setFillColor(...orange);
+  doc.rect(margin, cardY, 1.5, cardHeight, "F");
+  doc.rect(108, cardY, 1.5, cardHeight, "F");
+
+  // Client details
+  doc.setFont("Inter", "bold");
+  doc.setFontSize(9);
+  doc.setTextColor(...orange);
+  doc.text("PREPARED FOR", margin + 6, cardY + 10);
+
+  doc.setFont("Inter", "bold");
+  doc.setFontSize(11);
+  doc.setTextColor(...dark);
+
+  let clientY = cardY + 19;
+  const clientName = quotation.clientName || "-";
+  const clientLines = doc.splitTextToSize(clientName, 74);
+  doc.text(clientLines, margin + 6, clientY);
+  clientY += clientLines.length * 5 + 2;
+
+  doc.setFont("Inter", "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(...muted);
+
+  [
+    quotation.companyName,
+    quotation.email,
+    quotation.mobileNumber,
+    quotation.clientAddress,
+  ]
+    .filter(Boolean)
+    .forEach((value) => {
+      const lines = doc.splitTextToSize(String(value), 74);
+
+      if (clientY + lines.length * 4 > cardY + cardHeight - 3) {
+        return;
+      }
+
+      doc.text(lines, margin + 6, clientY);
+      clientY += lines.length * 4;
     });
 
-    let y = doc.lastAutoTable.finalY + 12;
+  // Project details
+  doc.setFont("Inter", "bold");
+  doc.setFontSize(9);
+  doc.setTextColor(...orange);
+  doc.text("PROJECT OVERVIEW", 114, cardY + 10);
 
+  doc.setFont("Inter", "bold");
+  doc.setFontSize(10);
+  doc.setTextColor(...dark);
+
+  const projectTitle = doc.splitTextToSize(
+    quotation.projectTitle || "-",
+    74
+  );
+
+  doc.text(projectTitle, 114, cardY + 19);
+
+  doc.setFont("Inter", "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(...muted);
+
+  const projectDescription = quotation.projectDescription
+    ? doc.splitTextToSize(quotation.projectDescription, 74)
+    : [];
+
+  if (projectDescription.length) {
+    doc.text(
+      projectDescription.slice(0, 5),
+      114,
+      cardY + 19 + projectTitle.length * 5 + 3
+    );
+  }
+
+  // Quotation items
+  let tableStartY = 158;
+
+  doc.setFont("Inter", "bold");
+  doc.setFontSize(12);
+  doc.setTextColor(...dark);
+  doc.text("Quotation Breakdown", margin, tableStartY - 5);
+
+  const tableRows = (quotation.items || []).map((item) => [
+    item.description || "",
+    String(item.quantity),
+    currency(item.unitPrice),
+    currency(item.amount),
+  ]);
+
+  autoTable(doc, {
+    startY: tableStartY,
+    margin: { left: margin, right: margin },
+    head: [["Description", "Qty", "Unit Price", "Amount"]],
+    body: tableRows,
+    theme: "grid",
+    styles: {
+      font: "Inter",
+      fontStyle: "normal",
+      fontSize: 8.5,
+      cellPadding: 5,
+      textColor: dark,
+      lineColor: border,
+      lineWidth: 0.2,
+      valign: "middle",
+    },
+    headStyles: {
+      font: "Inter",
+      fontStyle: "bold",
+      fillColor: dark,
+      textColor: 255,
+      fontSize: 8,
+      cellPadding: 5,
+    },
+    alternateRowStyles: {
+      fillColor: [252, 251, 250],
+    },
+    columnStyles: {
+      0: { cellWidth: 91 },
+      1: { cellWidth: 17, halign: "center" },
+      2: { cellWidth: 34, halign: "right" },
+      3: { cellWidth: 38, halign: "right" },
+    },
+  });
+
+  // Amount summary
+  let y = doc.lastAutoTable.finalY + 10;
+
+  if (y > 225) {
+    doc.addPage();
+    y = 25;
+  }
+
+  const summaryRows = [
+    ["Subtotal", currency(quotation.subtotal)],
+    [
+      `Discount (${quotation.discountPercent}%)`,
+      `- ${currency(quotation.discountAmount)}`,
+    ],
+    [`Tax (${quotation.taxPercent}%)`, currency(quotation.taxAmount)],
+  ];
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: 103, right: margin },
+    body: summaryRows,
+    theme: "plain",
+    styles: {
+      font: "Inter",
+      fontSize: 9,
+      cellPadding: 3,
+      textColor: muted,
+    },
+    columnStyles: {
+      0: { cellWidth: 48 },
+      1: { cellWidth: 44, halign: "right" },
+    },
+    didParseCell(data) {
+      if (data.column.index === 0) {
+        data.cell.styles.fontStyle = "bold";
+      }
+    },
+  });
+
+  y = doc.lastAutoTable.finalY + 3;
+
+  if (y > 255) {
+    doc.addPage();
+    y = 25;
+  }
+
+  doc.setFillColor(...dark);
+  doc.roundedRect(103, y, 92, 16, 2, 2, "F");
+
+  doc.setFont("Inter", "bold");
+  doc.setFontSize(9);
+  doc.setTextColor(255, 255, 255);
+  doc.text("TOTAL AMOUNT", 109, y + 10);
+
+  doc.setFontSize(11);
+  doc.setTextColor(255, 190, 165);
+  doc.text(currency(quotation.totalAmount), 189, y + 10, {
+    align: "right",
+  });
+
+  y += 27;
+
+  // Payment terms
+  if (quotation.paymentTerms?.length) {
     if (y > 245) {
       doc.addPage();
       y = 25;
     }
 
-    const summaryRows = [
-      ["Subtotal", currency(quotation.subtotal)],
-      [
-        `Discount (${quotation.discountPercent}%)`,
-        `- ${currency(quotation.discountAmount)}`,
-      ],
-      [`Tax (${quotation.taxPercent}%)`, currency(quotation.taxAmount)],
-      ["Total Amount", currency(quotation.totalAmount)],
-    ];
-
-    autoTable(doc, {
-      startY: y,
-      body: summaryRows,
-      theme: "plain",
-      styles: {
-        fontSize: 10,
-        cellPadding: 3,
-      },
-      columnStyles: {
-        0: { fontStyle: "bold", cellWidth: 110 },
-        1: { halign: "right" },
-      },
-      didParseCell(data) {
-        if (data.row.index === 3) {
-          data.cell.styles.fontStyle = "bold";
-          data.cell.styles.textColor = orange;
-        }
-      },
-    });
-
-    y = doc.lastAutoTable.finalY + 12;
-
-    if (y > 245) {
-      doc.addPage();
-      y = 25;
-    }
-
-    doc.setFont("helvetica", "bold");
+    doc.setFont("Inter", "bold");
     doc.setFontSize(11);
     doc.setTextColor(...dark);
-    doc.text("PAYMENT TERMS", 15, y);
+    doc.text("Payment Terms", margin, y);
 
     autoTable(doc, {
       startY: y + 5,
+      margin: { left: margin, right: margin },
       head: [["Milestone", "Percentage", "Amount"]],
-      body: (quotation.paymentTerms || []).map((term) => [
+      body: quotation.paymentTerms.map((term) => [
         term.label,
         `${term.percentage}%`,
         currency(term.amount),
       ]),
       theme: "grid",
+      styles: {
+        font: "Inter",
+        fontSize: 8,
+        cellPadding: 4,
+        textColor: dark,
+        lineColor: border,
+      },
       headStyles: {
-        fillColor: dark,
+        font: "Inter",
+        fontStyle: "bold",
+        fillColor: orange,
         textColor: 255,
       },
-      styles: {
-        fontSize: 9,
-        cellPadding: 4,
+      columnStyles: {
+        1: { halign: "center" },
+        2: { halign: "right" },
       },
     });
 
-    y = doc.lastAutoTable.finalY + 12;
+    y = doc.lastAutoTable.finalY + 10;
+  }
 
-    if (quotation.notes) {
-      if (y > 255) {
-        doc.addPage();
-        y = 25;
+  // Notes
+  if (quotation.notes) {
+    const noteLines = doc.splitTextToSize(quotation.notes, contentWidth);
+
+    if (y + noteLines.length * 5 + 15 > 275) {
+      doc.addPage();
+      y = 25;
+    }
+
+    doc.setFont("Inter", "bold");
+    doc.setFontSize(10);
+    doc.setTextColor(...dark);
+    doc.text("Additional Notes", margin, y);
+
+    doc.setFont("Inter", "normal");
+    doc.setFontSize(8.5);
+    doc.setTextColor(...muted);
+    doc.text(noteLines, margin, y + 7);
+  }
+
+  // Footer on every page
+  const pageCount = doc.internal.getNumberOfPages();
+
+  for (let page = 1; page <= pageCount; page++) {
+    doc.setPage(page);
+
+    doc.setDrawColor(...border);
+    doc.setLineWidth(0.3);
+    doc.line(margin, 280, 195, 280);
+
+    doc.setFont("Inter", "bold");
+    doc.setFontSize(8);
+    doc.setTextColor(...dark);
+    doc.text("DigitizeCore", margin, 287);
+
+    doc.setFont("Inter", "normal");
+    doc.setFontSize(7);
+    doc.setTextColor(...muted);
+    doc.text(
+      "Digital Transformation Agency | digitizecore.onrender.com",
+      105,
+      287,
+      { align: "center" }
+    );
+
+    doc.text(`Page ${page} of ${pageCount}`, 195, 287, {
+      align: "right",
+    });
+  }
+
+  return doc.output("blob");
+};
+
+
+   const downloadPDF = async (quotation) => {
+  try {
+    const pdfBlob = await generateQuotationPDF(quotation);
+    const pdfUrl = URL.createObjectURL(pdfBlob);
+
+    const link = document.createElement("a");
+    link.href = pdfUrl;
+    link.download = `${quotation.quotationNumber}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    setTimeout(() => URL.revokeObjectURL(pdfUrl), 1000);
+  } catch (error) {
+    console.error("Quotation PDF download error:", error);
+    setError("Unable to generate quotation PDF. Please try again.");
+  }
+};
+
+
+const handleSendQuotationEmail = async (quotation) => {
+  if (!quotation.email) {
+    setError("Client email address is missing.");
+    return;
+  }
+
+  const confirmed = window.confirm(
+    `Send quotation ${quotation.quotationNumber} to ${quotation.email}?`
+  );
+
+  if (!confirmed) return;
+
+  try {
+    setSendingEmail(true);
+    setError("");
+    setSuccess("");
+
+    const pdfBlob = await generateQuotationPDF(quotation);
+
+    const reader = new FileReader();
+
+    const pdfBase64 = await new Promise((resolve, reject) => {
+      reader.onload = () => {
+        const result = reader.result;
+        resolve(result.split(",")[1]);
+      };
+
+      reader.onerror = () => reject(
+        new Error("Unable to prepare quotation PDF.")
+      );
+
+      reader.readAsDataURL(pdfBlob);
+    });
+
+    const response = await fetch(
+      `${API_URL}/api/quotations/${quotation._id}/send`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ pdfBase64 }),
       }
+    );
 
-      doc.setFont("helvetica", "bold");
-      doc.text("NOTES", 15, y);
+    const data = await response.json();
 
-      doc.setFont("helvetica", "normal");
-      const noteLines = doc.splitTextToSize(quotation.notes, 180);
-      doc.text(noteLines, 15, y + 7);
+    if (!response.ok) {
+      throw new Error(data.message || "Unable to send quotation email.");
     }
 
-    const pageCount = doc.internal.getNumberOfPages();
+    setSelectedQuotation(data.quotation);
+    await fetchQuotations();
 
-    for (let page = 1; page <= pageCount; page++) {
-      doc.setPage(page);
-      doc.setFontSize(8);
-      doc.setTextColor(...muted);
-      doc.text(
-        "DigitizeCore | Digital Transformation Agency",
-        15,
-        287
-      );
-      doc.text(
-        `Page ${page} of ${pageCount}`,
-        195,
-        287,
-        { align: "right" }
-      );
-    }
+    setSuccess("Quotation email sent successfully.");
+  } catch (err) {
+    setError(err.message || "Unable to send quotation email.");
+  } finally {
+    setSendingEmail(false);
+  }
+};
 
-    doc.save(`${quotation.quotationNumber}.pdf`);
-  };
 
   const filteredQuotations = quotations.filter((quotation) => {
     const matchesSearch = [
@@ -989,6 +1306,16 @@ const handleUpdateQuotation = async (event) => {
                 </button>
 
                 <button
+  type="button"
+  onClick={() => handleSendQuotationEmail(selectedQuotation)}
+  disabled={sendingEmail}
+  className="flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
+>
+  <Mail size={16} />
+  {sendingEmail ? "Sending..." : "Send Email"}
+</button>
+
+                <button
                   onClick={() => deleteQuotation(selectedQuotation._id)}
                   className="flex items-center gap-2 rounded-xl border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50"
                 >
@@ -1320,7 +1647,7 @@ const handleUpdateQuotation = async (event) => {
                     </tbody>
                   </table>
                 </div>
-              )}
+       )}
             </div>
           </>
         )}

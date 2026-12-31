@@ -1,31 +1,71 @@
 const Quotation = require("../models/Quotation");
+const Counter = require("../models/Counter");
+const { sendQuotationEmail } = require("../services/quotationEmailService");
 
 const roundAmount = (value) =>
   Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 
 // Generate a unique quotation number
+
 const generateQuotationNumber = async () => {
   const year = new Date().getFullYear();
   const prefix = `DC-${year}-`;
+  const counterId = `quotation-${year}`;
 
+  // Find the highest existing quotation number for this year
   const latestQuotation = await Quotation.findOne({
     quotationNumber: { $regex: `^${prefix}` },
-  }).sort({ createdAt: -1 });
+  }).sort({ quotationNumber: -1 });
 
-  let nextNumber = 1;
+  let latestSequence = 0;
 
   if (latestQuotation) {
-    const lastNumber = Number(
+    latestSequence = Number(
       latestQuotation.quotationNumber.split("-").pop()
     );
 
-    nextNumber = lastNumber + 1;
+    if (!Number.isSafeInteger(latestSequence) || latestSequence < 0) {
+      throw new Error("Invalid existing quotation number.");
+    }
   }
 
-  return `${prefix}${String(nextNumber).padStart(4, "0")}`;
+  // Initialize or synchronize the counter without lowering its value
+  try {
+    await Counter.findOneAndUpdate(
+      { _id: counterId },
+      { $max: { sequence: latestSequence } },
+      {
+        new: true,
+        upsert: true,
+        setDefaultsOnInsert: true,
+      }
+    );
+  } catch (error) {
+    // Handle simultaneous first-time counter initialization
+    if (error.code !== 11000) {
+      throw error;
+    }
+
+    await Counter.findOneAndUpdate(
+      { _id: counterId },
+      { $max: { sequence: latestSequence } },
+      { new: true }
+    );
+  }
+
+  // Atomically increment and retrieve the next sequence
+  const counter = await Counter.findOneAndUpdate(
+    { _id: counterId },
+    { $inc: { sequence: 1 } },
+    { new: true }
+  );
+
+  return `${prefix}${String(counter.sequence).padStart(4, "0")}`;
 };
 
+
 // Create quotation
+
 const createQuotation = async (req, res) => {
   try {
     const {
@@ -43,12 +83,42 @@ const createQuotation = async (req, res) => {
       notes,
     } = req.body;
 
+    // Validate input types
     if (
-      !clientName ||
-      !email ||
-      !mobileNumber ||
-      !projectTitle ||
+      typeof clientName !== "string" ||
+      typeof email !== "string" ||
+      typeof mobileNumber !== "string" ||
+      typeof projectTitle !== "string" ||
+      typeof validUntil !== "string" ||
       !Array.isArray(items) ||
+      (companyName !== undefined && typeof companyName !== "string") ||
+      (clientAddress !== undefined && typeof clientAddress !== "string") ||
+      (projectDescription !== undefined &&
+        typeof projectDescription !== "string") ||
+      (notes !== undefined && typeof notes !== "string")
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid quotation data.",
+      });
+    }
+
+    // Clean input values
+    const cleanClientName = clientName.trim();
+    const cleanCompanyName = companyName?.trim() || "";
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanMobileNumber = mobileNumber.trim();
+    const cleanClientAddress = clientAddress?.trim() || "";
+    const cleanProjectTitle = projectTitle.trim();
+    const cleanProjectDescription = projectDescription?.trim() || "";
+    const cleanNotes = notes?.trim() || "";
+
+    // Validate required fields
+    if (
+      !cleanClientName ||
+      !cleanEmail ||
+      !cleanMobileNumber ||
+      !cleanProjectTitle ||
       items.length === 0 ||
       !validUntil
     ) {
@@ -58,13 +128,49 @@ const createQuotation = async (req, res) => {
       });
     }
 
-    if (!/^[6-9]\d{9}$/.test(String(mobileNumber))) {
+    // Validate text field lengths
+    if (
+      cleanClientName.length > 100 ||
+      cleanCompanyName.length > 150 ||
+      cleanEmail.length > 254 ||
+      cleanClientAddress.length > 500 ||
+      cleanProjectTitle.length > 150 ||
+      cleanProjectDescription.length > 2000 ||
+      cleanNotes.length > 2000
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "One or more quotation fields exceed the allowed length.",
+      });
+    }
+
+    // Validate email
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailRegex.test(cleanEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter a valid email address.",
+      });
+    }
+
+    // Validate Indian mobile number
+    if (!/^[6-9]\d{9}$/.test(cleanMobileNumber)) {
       return res.status(400).json({
         success: false,
         message: "Please enter a valid Indian mobile number.",
       });
     }
 
+    // Validate item count
+    if (items.length > 100) {
+      return res.status(400).json({
+        success: false,
+        message: "A quotation cannot contain more than 100 items.",
+      });
+    }
+
+    // Validate discount and tax
     const discount = Number(discountPercent);
     const tax = Number(taxPercent);
 
@@ -86,12 +192,25 @@ const createQuotation = async (req, res) => {
     const validatedItems = [];
 
     for (const item of items) {
-      const description = String(item.description || "").trim();
+      if (
+        !item ||
+        typeof item !== "object" ||
+        Array.isArray(item) ||
+        typeof item.description !== "string"
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "One or more quotation items are invalid.",
+        });
+      }
+
+      const description = item.description.trim();
       const quantity = Number(item.quantity);
       const unitPrice = Number(item.unitPrice);
 
       if (
         !description ||
+        description.length > 300 ||
         !Number.isFinite(quantity) ||
         !Number.isInteger(quantity) ||
         quantity < 1 ||
@@ -112,6 +231,7 @@ const createQuotation = async (req, res) => {
       });
     }
 
+    // Calculate quotation totals
     const subtotal = roundAmount(
       validatedItems.reduce((sum, item) => sum + item.amount, 0)
     );
@@ -121,6 +241,7 @@ const createQuotation = async (req, res) => {
     const taxAmount = roundAmount(taxableAmount * (tax / 100));
     const totalAmount = roundAmount(taxableAmount + taxAmount);
 
+    // Default payment milestones
     const paymentTerms = [
       {
         label: "Advance Payment",
@@ -143,6 +264,7 @@ const createQuotation = async (req, res) => {
       },
     ];
 
+    // Validate quotation validity date
     const parsedValidUntil = new Date(validUntil);
 
     if (
@@ -155,17 +277,19 @@ const createQuotation = async (req, res) => {
       });
     }
 
+    // Generate quotation number
     const quotationNumber = await generateQuotationNumber();
 
+    // Save quotation
     const quotation = await Quotation.create({
       quotationNumber,
-      clientName,
-      companyName,
-      email,
-      mobileNumber,
-      clientAddress,
-      projectTitle,
-      projectDescription,
+      clientName: cleanClientName,
+      companyName: cleanCompanyName,
+      email: cleanEmail,
+      mobileNumber: cleanMobileNumber,
+      clientAddress: cleanClientAddress,
+      projectTitle: cleanProjectTitle,
+      projectDescription: cleanProjectDescription,
       items: validatedItems,
       subtotal,
       discountPercent: discount,
@@ -175,7 +299,7 @@ const createQuotation = async (req, res) => {
       totalAmount,
       paymentTerms,
       validUntil: parsedValidUntil,
-      notes,
+      notes: cleanNotes,
     });
 
     return res.status(201).json({
@@ -192,6 +316,7 @@ const createQuotation = async (req, res) => {
     });
   }
 };
+
 
 // Get all quotations
 const getQuotations = async (req, res) => {
@@ -255,22 +380,83 @@ const updateQuotation = async (req, res) => {
       notes,
     } = req.body;
 
+    // Validate input types
     if (
-      !clientName ||
-      !email ||
-      !mobileNumber ||
-      !projectTitle ||
+      typeof clientName !== "string" ||
+      typeof email !== "string" ||
+      typeof mobileNumber !== "string" ||
+      typeof projectTitle !== "string" ||
+      typeof validUntil !== "string" ||
       !Array.isArray(items) ||
-      items.length === 0 ||
-      !validUntil
+      (companyName !== undefined && typeof companyName !== "string") ||
+      (clientAddress !== undefined && typeof clientAddress !== "string") ||
+      (projectDescription !== undefined &&
+        typeof projectDescription !== "string") ||
+      (notes !== undefined && typeof notes !== "string")
     ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid quotation data.",
+      });
+    }
+
+        // Clean input values
+    const cleanClientName = clientName.trim();
+    const cleanCompanyName = companyName?.trim() || "";
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanMobileNumber = mobileNumber.trim();
+    const cleanClientAddress = clientAddress?.trim() || "";
+    const cleanProjectTitle = projectTitle.trim();
+    const cleanProjectDescription = projectDescription?.trim() || "";
+    const cleanNotes = notes?.trim() || "";
+
+    // Validate required text fields
+    if (
+      !cleanClientName ||
+      !cleanEmail ||
+      !cleanMobileNumber ||
+      !cleanProjectTitle
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Please fill in all required quotation details.",
+      });
+    }
+
+    // Validate text field lengths
+    if (
+      cleanClientName.length > 100 ||
+      cleanCompanyName.length > 150 ||
+      cleanEmail.length > 254 ||
+      cleanClientAddress.length > 500 ||
+      cleanProjectTitle.length > 150 ||
+      cleanProjectDescription.length > 2000 ||
+      cleanNotes.length > 2000
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "One or more quotation fields exceed the allowed length.",
+      });
+    }
+
+    // Validate email format
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailRegex.test(cleanEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter a valid email address.",
+      });
+    }
+
+       if (items.length === 0 || !validUntil) {
       return res.status(400).json({
         success: false,
         message: "Please provide all required quotation details.",
       });
     }
 
-    if (!/^[6-9]\d{9}$/.test(String(mobileNumber))) {
+    if (!/^[6-9]\d{9}$/.test(cleanMobileNumber)) {
       return res.status(400).json({
         success: false,
         message: "Please enter a valid Indian mobile number.",
@@ -293,16 +479,35 @@ const updateQuotation = async (req, res) => {
         message: "Invalid discount or tax percentage.",
       });
     }
+        if (items.length > 100) {
+      return res.status(400).json({
+        success: false,
+        message: "A quotation cannot contain more than 100 items.",
+      });
+    }
 
     const validatedItems = [];
 
-    for (const item of items) {
-      const description = String(item.description || "").trim();
+        for (const item of items) {
+      if (
+        !item ||
+        typeof item !== "object" ||
+        Array.isArray(item) ||
+        typeof item.description !== "string"
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "One or more quotation items are invalid.",
+        });
+      }
+
+      const description = item.description.trim();
       const quantity = Number(item.quantity);
       const unitPrice = Number(item.unitPrice);
 
       if (
         !description ||
+        description.length > 300 ||
         !Number.isFinite(quantity) ||
         !Number.isInteger(quantity) ||
         quantity < 1 ||
@@ -375,13 +580,13 @@ const updateQuotation = async (req, res) => {
       });
     }
 
-    quotation.clientName = clientName;
-    quotation.companyName = companyName;
-    quotation.email = email;
-    quotation.mobileNumber = mobileNumber;
-    quotation.clientAddress = clientAddress;
-    quotation.projectTitle = projectTitle;
-    quotation.projectDescription = projectDescription;
+        quotation.clientName = cleanClientName;
+    quotation.companyName = cleanCompanyName;
+    quotation.email = cleanEmail;
+    quotation.mobileNumber = cleanMobileNumber;
+    quotation.clientAddress = cleanClientAddress;
+    quotation.projectTitle = cleanProjectTitle;
+    quotation.projectDescription = cleanProjectDescription;
     quotation.items = validatedItems;
     quotation.subtotal = subtotal;
     quotation.discountPercent = discount;
@@ -391,7 +596,7 @@ const updateQuotation = async (req, res) => {
     quotation.totalAmount = totalAmount;
     quotation.paymentTerms = paymentTerms;
     quotation.validUntil = parsedValidUntil;
-    quotation.notes = notes;
+    quotation.notes = cleanNotes;
 
     await quotation.save();
 
@@ -482,6 +687,83 @@ const deleteQuotation = async (req, res) => {
   }
 };
 
+
+// Send quotation through email
+const sendQuotation = async (req, res) => {
+  let quotation;
+
+  try {
+    const { pdfBase64 } = req.body;
+
+    if (
+      !pdfBase64 ||
+      typeof pdfBase64 !== "string" ||
+      !pdfBase64.startsWith("JVBERi0")
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid quotation PDF is required.",
+      });
+    }
+
+    // Limit PDF size to approximately 8 MB
+    if (pdfBase64.length > 11 * 1024 * 1024) {
+      return res.status(413).json({
+        success: false,
+        message: "Quotation PDF is too large. Maximum size is 8 MB.",
+      });
+    }
+
+    quotation = await Quotation.findById(req.params.id);
+
+    if (!quotation) {
+      return res.status(404).json({
+        success: false,
+        message: "Quotation not found.",
+      });
+    }
+
+    const pdfBuffer = Buffer.from(pdfBase64, "base64");
+
+    await sendQuotationEmail({ quotation, pdfBuffer });
+
+    quotation.emailDelivery = {
+      status: "Sent",
+      sentAt: new Date(),
+      error: "",
+    };
+
+    await quotation.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Quotation email sent successfully.",
+      quotation,
+    });
+  } catch (error) {
+    console.error("Send quotation email error:", error);
+
+    if (quotation) {
+      try {
+        quotation.emailDelivery = {
+          status: "Failed",
+          sentAt: null,
+          error: error.message || "Email delivery failed.",
+        };
+
+        await quotation.save();
+      } catch (saveError) {
+        console.error("Unable to save email delivery failure:", saveError);
+      }
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to send quotation email.",
+    });
+  }
+};
+
 module.exports = {
   createQuotation,
   getQuotations,
@@ -489,4 +771,5 @@ module.exports = {
   updateQuotation,
   updateQuotationStatus,
   deleteQuotation,
+  sendQuotation,
 };

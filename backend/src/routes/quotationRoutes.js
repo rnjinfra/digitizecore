@@ -10,6 +10,7 @@ const {
   updateQuotation,
   updateQuotationStatus,
   deleteQuotation,
+  sendQuotation,
 } = require("../controllers/quotationController");
 
 // All quotation routes require admin authentication
@@ -28,6 +29,9 @@ router.put("/:id", updateQuotation);
 
 // Update quotation status
 router.patch("/:id/status", updateQuotationStatus);
+
+// Send quotation through email
+router.post("/:id/send", sendQuotation);
 
 // Delete quotation
 router.delete("/:id", deleteQuotation);
