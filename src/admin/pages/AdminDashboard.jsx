@@ -2,6 +2,7 @@ import { useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   MessageSquare,
+  FileText,
   Users,
   Settings,
   LogOut,
@@ -11,6 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
@@ -249,6 +251,18 @@ const deleteEnquiry = async (id) => {
           >
             <MessageSquare size={19} />
             <span>Enquiries</span>
+          </button>
+
+                    {/* Quotations */}
+          <button
+            onClick={() => {
+              navigate("/admin/quotations");
+              setSidebarOpen(false);
+            }}
+            className="flex w-full items-center gap-3 px-4 py-3 text-gray-300 hover:bg-white/10 hover:text-white rounded-lg transition"
+          >
+            <FileText size={19} />
+            <span>Quotations</span>
           </button>
 
         </nav>

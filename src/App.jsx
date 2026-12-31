@@ -13,6 +13,7 @@ import Footer from "./components/Footer";
 import AdminLogin from "./admin/pages/AdminLogin";
 import AdminDashboard from "./admin/pages/AdminDashboard";
 import Enquiries from "./admin/pages/Enquiries";
+import Quotations from "./admin/pages/Quotations";
 
 function Home() {
   return (
@@ -57,6 +58,15 @@ function App() {
           element={
             <ProtectedRoute>
               <Enquiries />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/admin/quotations"
+          element={
+            <ProtectedRoute>
+              <Quotations />
             </ProtectedRoute>
           }
         />

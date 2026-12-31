@@ -1,4 +1,3 @@
-
 const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
@@ -6,6 +5,8 @@ require("dotenv").config();
 const connectDB = require("./config/db");
 const enquiryRoutes = require("./routes/enquiryRoutes");
 const adminRoutes = require("./routes/adminRoutes");
+const quotationRoutes = require("./routes/quotationRoutes");
+
 const recoverPendingEnquiries = require("./services/enquiryRecovery");
 
 const app = express();
@@ -23,6 +24,7 @@ app.use(express.json());
 
 app.use("/api/enquiries", enquiryRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/quotations", quotationRoutes);
 
 app.get("/", (req, res) => {
   res.send("DigitizeCore Backend is running!");
