@@ -394,7 +394,7 @@ Transforming Businesses Through Technology
   `.trim();
 
   return transporter.sendMail({
-    from: `"DigitizeCore | Digital Transformation Agency" <${process.env.SMTP_USER}>`,
+    from: `"DigitizeCore | Digital Transformation Agency" <${process.env.SMTP_FROM}>`,
     to: quotation.email,
     subject: `Quotation ${quotation.quotationNumber} | ${quotation.projectTitle} | DigitizeCore`,
     text,
