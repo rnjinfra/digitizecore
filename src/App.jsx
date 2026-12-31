@@ -14,6 +14,7 @@ import AdminLogin from "./admin/pages/AdminLogin";
 import AdminDashboard from "./admin/pages/AdminDashboard";
 import Enquiries from "./admin/pages/Enquiries";
 import Quotations from "./admin/pages/Quotations";
+import AdminLayout from "./admin/components/AdminLayout";
 
 function Home() {
   return (
@@ -57,7 +58,7 @@ function App() {
           path="/admin/enquiries"
           element={
             <ProtectedRoute>
-              <Enquiries />
+              <AdminLayout><Enquiries /></AdminLayout>
             </ProtectedRoute>
           }
         />
@@ -66,7 +67,7 @@ function App() {
           path="/admin/quotations"
           element={
             <ProtectedRoute>
-              <Quotations />
+              <AdminLayout><Quotations /></AdminLayout>
             </ProtectedRoute>
           }
         />
@@ -76,3 +77,6 @@ function App() {
 }
 
 export default App;
+
+
+
