@@ -1,9 +1,13 @@
 
 import { Menu, X } from 'lucide-react'
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useLocation } from 'react-router-dom'
 
 export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false)
+
+  const { pathname } = useLocation()
 
   const links = [
     ['Services', '#services'],
@@ -12,8 +16,9 @@ export default function Navbar() {
     ['Contact', '#contact'],
   ]
 
-  return (
-    <nav className="fixed top-0 z-50 w-full border-b border-white/10 bg-[#080d18]/95 shadow-lg shadow-black/10 backdrop-blur-xl">
+ return createPortal(
+  <nav className="fixed top-0 left-0 right-0 z-[99999] w-full border-b border-white/10 bg-[#080d18]/95 shadow-lg shadow-black/10 backdrop-blur-xl">
+
       <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
 
         {/* Brand Logo */}
@@ -35,7 +40,7 @@ export default function Navbar() {
           {links.map(([label, href]) => (
             <a
               key={label}
-              href={href}
+             href={pathname === '/' ? href : `/${href}`}
               className="relative py-2 text-sm font-medium text-slate-300 transition-colors duration-300 hover:text-[#B94725]"
             >
               {label}
@@ -59,17 +64,17 @@ export default function Navbar() {
       {/* Mobile Navigation */}
       <div
         id="mobile-navigation"
-        className={`overflow-hidden border-t border-white/10 bg-[#080d18] transition-all duration-300 ease-in-out md:hidden ${
+        className={`absolute left-0 top-full w-full overflow-hidden border-b border-white/10 bg-[#080d18] shadow-xl transition-all duration-300 ease-in-out md:hidden ${
           menuOpen
-            ? 'max-h-80 opacity-100'
-            : 'max-h-0 border-t-0 opacity-0'
+            ? 'max-h-80 opacity-100 visible'
+            : 'max-h-0 opacity-0 invisible'
         }`}
       >
         <div className="mx-auto flex max-w-7xl flex-col px-5 py-3 sm:px-6">
           {links.map(([label, href]) => (
             <a
               key={label}
-              href={href}
+              href={pathname === '/' ? href : `/${href}`}
               onClick={() => setMenuOpen(false)}
               className="border-b border-white/5 py-4 text-base font-medium text-slate-300 transition-colors duration-200 hover:pl-2 hover:text-[#B94725]"
             >
@@ -78,6 +83,8 @@ export default function Navbar() {
           ))}
         </div>
       </div>
-    </nav>
+
+       </nav>,
+    document.body
   )
 }

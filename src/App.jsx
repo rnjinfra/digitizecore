@@ -1,5 +1,6 @@
 
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { useEffect } from "react";
 
 import Navbar from "./components/Navbar";
 import Hero from "./components/Hero";
@@ -18,10 +19,36 @@ import AdminLayout from "./admin/components/AdminLayout";
 import ServicePage from "./pages/ServicePage";
 import FloatingWhatsApp from "./components/FloatingWhatsApp";
 
+function ScrollToTop() {
+  const { pathname, hash } = useLocation();
+
+  useEffect(() => {
+    if (hash) {
+      const sectionId = decodeURIComponent(hash.substring(1));
+
+      const target = document.getElementById(sectionId);
+
+      if (target) {
+        target.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      }
+    } else {
+      window.scrollTo({
+        top: 0,
+        left: 0,
+        behavior: "instant",
+      });
+    }
+  }, [pathname, hash]);
+
+  return null;
+}
+
 function Home() {
   return (
     <>
-      <Navbar />
       <Hero />
       <Services />
       <WhyChooseUs />
@@ -42,6 +69,8 @@ function ProtectedRoute({ children }) {
 function PublicLayout() {
   return (
     <>
+      <Navbar />
+
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/:slug" element={<ServicePage />} />
@@ -91,6 +120,9 @@ function App() {
 
         <Route path="/*" element={<PublicLayout />} />
       </Routes>
+  
+      <ScrollToTop />
+
     </BrowserRouter>
   );
 }
