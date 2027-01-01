@@ -1,5 +1,5 @@
 
-import { ArrowUpRight, Menu, X } from 'lucide-react'
+import { Menu, X } from 'lucide-react'
 import { useState } from 'react'
 
 export default function Navbar() {
@@ -13,72 +13,71 @@ export default function Navbar() {
   ]
 
   return (
-    <nav className="fixed top-0 z-50 w-full border-b border-white/10 bg-[#080d18]/90 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
+    <nav className="fixed top-0 z-50 w-full border-b border-white/10 bg-[#080d18]/95 shadow-lg shadow-black/10 backdrop-blur-xl">
+      <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
 
         {/* Brand Logo */}
-<a href="#" aria-label="DigitizeCore Home" className="flex items-center">
-  <img
-    src="/digitizecore-og.png"
-    alt="DigitizeCore - Digital Transformation Agency"
-    className="h-10 w-auto object-contain sm:h-12"
-  />
-</a>
+        <a
+          href="/"
+          aria-label="DigitizeCore Home"
+          onClick={() => setMenuOpen(false)}
+          className="flex shrink-0 items-center"
+        >
+          <img
+            src="/digitizecore-og.png"
+            alt="DigitizeCore - Digital Transformation Agency"
+            className="h-11 w-auto object-contain sm:h-14"
+          />
+        </a>
+
         {/* Desktop Navigation */}
-        <div className="hidden items-center gap-9 md:flex">
+        <div className="hidden items-center gap-8 md:flex lg:gap-10">
           {links.map(([label, href]) => (
             <a
               key={label}
               href={href}
-              className="text-sm text-slate-300 transition hover:text-[#B94725]"
+              className="relative py-2 text-sm font-medium text-slate-300 transition-colors duration-300 hover:text-[#B94725]"
             >
               {label}
             </a>
           ))}
         </div>
 
-        {/* Desktop CTA */}
-        <a
-          href="#contact"
-          className="hidden items-center gap-2 rounded-full bg-[#B94725] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a33d20] md:flex"
-        >
-          Let's Talk <ArrowUpRight size={17} />
-        </a>
-
         {/* Mobile Menu Button */}
         <button
-          className="text-white md:hidden"
+          type="button"
+          className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white transition hover:border-[#B94725]/50 hover:text-[#B94725] md:hidden"
           onClick={() => setMenuOpen(!menuOpen)}
-          aria-label="Toggle navigation"
+          aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
           aria-expanded={menuOpen}
+          aria-controls="mobile-navigation"
         >
-          {menuOpen ? <X /> : <Menu />}
+          {menuOpen ? <X size={23} /> : <Menu size={23} />}
         </button>
       </div>
 
       {/* Mobile Navigation */}
-      {menuOpen && (
-        <div className="flex flex-col gap-5 border-t border-white/10 bg-[#080d18] px-6 py-6 md:hidden">
+      <div
+        id="mobile-navigation"
+        className={`overflow-hidden border-t border-white/10 bg-[#080d18] transition-all duration-300 ease-in-out md:hidden ${
+          menuOpen
+            ? 'max-h-80 opacity-100'
+            : 'max-h-0 border-t-0 opacity-0'
+        }`}
+      >
+        <div className="mx-auto flex max-w-7xl flex-col px-5 py-3 sm:px-6">
           {links.map(([label, href]) => (
             <a
               key={label}
               href={href}
               onClick={() => setMenuOpen(false)}
-              className="text-slate-300 transition hover:text-[#B94725]"
+              className="border-b border-white/5 py-4 text-base font-medium text-slate-300 transition-colors duration-200 hover:pl-2 hover:text-[#B94725]"
             >
               {label}
             </a>
           ))}
-
-          <a
-            href="#contact"
-            onClick={() => setMenuOpen(false)}
-            className="font-semibold text-[#B94725]"
-          >
-            Let's Talk →
-          </a>
         </div>
-      )}
+      </div>
     </nav>
   )
 }

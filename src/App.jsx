@@ -15,6 +15,8 @@ import AdminDashboard from "./admin/pages/AdminDashboard";
 import Enquiries from "./admin/pages/Enquiries";
 import Quotations from "./admin/pages/Quotations";
 import AdminLayout from "./admin/components/AdminLayout";
+import ServicePage from "./pages/ServicePage";
+import FloatingWhatsApp from "./components/FloatingWhatsApp";
 
 function Home() {
   return (
@@ -37,12 +39,23 @@ function ProtectedRoute({ children }) {
   return token ? children : <Navigate to="/admin" replace />;
 }
 
+function PublicLayout() {
+  return (
+    <>
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/:slug" element={<ServicePage />} />
+      </Routes>
+
+      <FloatingWhatsApp />
+    </>
+  );
+}
+
 function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<Home />} />
-
         <Route path="/admin" element={<AdminLogin />} />
 
         <Route
@@ -58,7 +71,9 @@ function App() {
           path="/admin/enquiries"
           element={
             <ProtectedRoute>
-              <AdminLayout><Enquiries /></AdminLayout>
+              <AdminLayout>
+                <Enquiries />
+              </AdminLayout>
             </ProtectedRoute>
           }
         />
@@ -67,16 +82,17 @@ function App() {
           path="/admin/quotations"
           element={
             <ProtectedRoute>
-              <AdminLayout><Quotations /></AdminLayout>
+              <AdminLayout>
+                <Quotations />
+              </AdminLayout>
             </ProtectedRoute>
           }
         />
+
+        <Route path="/*" element={<PublicLayout />} />
       </Routes>
     </BrowserRouter>
   );
 }
 
 export default App;
-
-
-
