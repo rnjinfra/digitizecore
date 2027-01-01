@@ -28,7 +28,7 @@ export default function Footer() {
         <div className="col-span-2 lg:col-span-1">
           <a href="/" className="inline-flex items-center">
             <img
-              src="/digitizecore-logo.png"
+              src="/digitizecore-og.png"
               alt="DigitizeCore"
               className="h-11 w-auto max-w-[190px] object-contain sm:h-12"
             />
